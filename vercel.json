@@ -1,6 +1,6 @@
 {
   "framework": "nextjs",
-  "buildCommand": "prisma generate && next build",
+  "buildCommand": "node scripts/vercel-build.mjs",
   "installCommand": "npm ci",
   "regions": ["bom1"]
 }
