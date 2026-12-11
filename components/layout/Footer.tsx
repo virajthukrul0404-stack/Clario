@@ -8,7 +8,12 @@ import React from "react";
 import Link from "next/link";
 
 export const Footer = () => {
-  const links = ["About", "Teachers", "Privacy", "Contact"];
+  const links = [
+    { label: "About", href: "/about" },
+    { label: "Teachers", href: "/#featured-teachers" },
+    { label: "Privacy", href: "/privacy" },
+    { label: "Contact", href: "/contact" },
+  ];
 
   return (
     <footer className="w-full bg-warm-white py-[60px] px-6 md:px-12 relative overflow-hidden">
@@ -53,11 +58,11 @@ export const Footer = () => {
         <div className="flex flex-wrap justify-center md:justify-end gap-x-8 gap-y-3">
           {links.map((link) => (
             <Link
-              key={link}
-              href="#"
+              key={link.label}
+              href={link.href}
               className="text-[13px] text-ink-muted hover:text-ink transition-colors font-medium"
             >
-              {link}
+              {link.label}
             </Link>
           ))}
         </div>

@@ -45,18 +45,33 @@ export default async function TeacherStudentsPage() {
 
   const byLearner = new Map<
     string,
-    { name: string; topic: string; totalSessions: number; lastSession: Date; tilt: number }
+    {
+      learnerId: string;
+      name: string;
+      topic: string;
+      totalSessions: number;
+      lastSession: Date;
+      tilt: number;
+      sessions: { id: string; dateLabel: string; status: string; notes: string | null }[];
+    }
   >();
 
   for (const b of bookings) {
     const lid = b.learnerId;
     const name = `${b.learner.user.firstName} ${b.learner.user.lastName}`.trim();
     const topic = b.teacher.topics?.[0]?.name ?? "Session";
+    const sessionItem = {
+      id: b.id,
+      dateLabel: b.startTime.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }),
+      status: b.status,
+      notes: b.notes,
+    };
     const prev = byLearner.get(lid);
     if (!prev) {
-      byLearner.set(lid, { name, topic, totalSessions: 1, lastSession: b.startTime, tilt: -0.4 });
+      byLearner.set(lid, { learnerId: lid, name, topic, totalSessions: 1, lastSession: b.startTime, tilt: -0.4, sessions: [sessionItem] });
     } else {
       prev.totalSessions += 1;
+      prev.sessions.push(sessionItem);
       if (b.startTime > prev.lastSession) prev.lastSession = b.startTime;
     }
   }
@@ -79,7 +94,7 @@ export default async function TeacherStudentsPage() {
 
       <div className="flex flex-col gap-3">
         {rows.map((student) => (
-          <div key={student.name}>
+          <div key={student.learnerId}>
             <StudentRow {...student} />
           </div>
         ))}

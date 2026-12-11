@@ -42,12 +42,14 @@ interface Session {
   startMinutes: number;
   endMinutes: number;
   roomIdentifier?: string | null;
+  notes?: string | null;
 }
 
 type UpcomingBooking = {
   id: string;
   startTime: Date | string;
   endTime: Date | string;
+  notes?: string | null;
   learner: {
     user: { firstName: string; lastName: string };
   };
@@ -168,6 +170,8 @@ function PillButton({
 
 export default function TeacherSchedulePage() {
   const [selectedSession, setSelectedSession] = useState<(Session & { day: string }) | null>(null);
+  const [sessionNotesDraft, setSessionNotesDraft] = useState("");
+  const [notesSavedMsg, setNotesSavedMsg] = useState<string | null>(null);
   const [weekOffset, setWeekOffset] = useState(0);
   const [editingPanel, setEditingPanel] = useState<"availability" | "settings" | null>(null);
   const [availabilityDraft, setAvailabilityDraft] = useState<AvailabilityGrid>(createEmptyAvailabilityGrid());
@@ -216,6 +220,16 @@ export default function TeacherSchedulePage() {
     },
   });
 
+  const saveNotesM = trpc.bookings.updateNotes.useMutation({
+    onSuccess: async () => {
+      setNotesSavedMsg("Notes saved.");
+      await upcomingQ.refetch();
+    },
+    onError: (err) => {
+      setNotesSavedMsg(err.message || "Failed to save notes.");
+    },
+  });
+
   const fadeUp = {
     initial: { opacity: 0, y: 16 },
     animate: { opacity: 1, y: 0 },
@@ -248,6 +262,7 @@ export default function TeacherSchedulePage() {
         startMinutes: start.getHours() * 60 + start.getMinutes(),
         endMinutes: end.getHours() * 60 + end.getMinutes(),
         roomIdentifier: booking.session?.roomIdentifier ?? null,
+        notes: booking.notes ?? null,
       });
     }
     return grouped;
@@ -407,8 +422,12 @@ export default function TeacherSchedulePage() {
                           topic={session.topic}
                           startMinutes={session.startMinutes}
                           endMinutes={session.endMinutes}
-                          isActive={selectedSession?.learner === session.learner && selectedSession?.day === day}
-                          onClick={() => setSelectedSession({ ...session, day })}
+                          isActive={selectedSession?.bookingId === session.bookingId}
+                          onClick={() => {
+                            setSelectedSession({ ...session, day });
+                            setSessionNotesDraft(session.notes ?? "");
+                            setNotesSavedMsg(null);
+                          }}
                         />
                       ))}
                     </div>
@@ -439,8 +458,13 @@ export default function TeacherSchedulePage() {
                     {selectedSession.day} - {formatTimeFromMinutes(selectedSession.startMinutes)} -{" "}
                     {formatTimeFromMinutes(selectedSession.endMinutes)}
                   </p>
-                  <div className="relative mb-4">
+                  <div className="relative mb-3">
                     <textarea
+                      value={sessionNotesDraft}
+                      onChange={(e) => {
+                        setSessionNotesDraft(e.target.value);
+                        setNotesSavedMsg(null);
+                      }}
                       placeholder="Add session notes..."
                       className="h-16 w-full resize-none p-3 text-[14px] font-sans text-ink placeholder:text-ink/30 focus:outline-none"
                     />
@@ -456,7 +480,23 @@ export default function TeacherSchedulePage() {
                       />
                     </svg>
                   </div>
-                  <div className="flex gap-3">
+                  {notesSavedMsg && (
+                    <p className="mb-3 text-[12px] text-ink-muted">{notesSavedMsg}</p>
+                  )}
+                  <div className="flex flex-wrap gap-3">
+                    <SketchButton
+                      variant="ghost"
+                      className="!text-[13px] !px-4 !py-2"
+                      onClick={() =>
+                        saveNotesM.mutate({
+                          bookingId: selectedSession.bookingId,
+                          notes: sessionNotesDraft,
+                        })
+                      }
+                      disabled={saveNotesM.isPending}
+                    >
+                      {saveNotesM.isPending ? "Saving..." : "Save notes"}
+                    </SketchButton>
                     {selectedSession.roomIdentifier ? (
                       <SketchButton
                         variant="primary"

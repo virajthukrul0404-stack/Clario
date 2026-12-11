@@ -196,5 +196,83 @@ export const sessionsRouter = router({
 
       return updated;
     }),
+
+  getSummary: protectedProcedure
+    .input(z.object({ sessionId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const session = await ctx.db.session.findFirst({
+        where: { OR: [{ id: input.sessionId }, { roomIdentifier: input.sessionId }] },
+        include: {
+          booking: {
+            include: {
+              teacher: { include: { user: { select: { firstName: true, lastName: true, imageUrl: true } } } },
+              learner: { include: { user: { select: { firstName: true, lastName: true, imageUrl: true } } } },
+              feedback: true,
+            },
+          },
+          summary: {
+            include: {
+              actionItems: { orderBy: { id: "asc" } },
+            },
+          },
+        },
+      });
+
+      if (!session) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Session not found" });
+      }
+
+      const isParticipant =
+        session.booking.learner.userId === ctx.userId ||
+        session.booking.teacher.userId === ctx.userId;
+      if (!isParticipant) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Not authorized" });
+      }
+
+      return session;
+    }),
+
+  submitFeedback: protectedProcedure
+    .input(z.object({
+      sessionId: z.string(),
+      rating: z.number().int().min(1).max(5),
+      comments: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const session = await ctx.db.session.findFirst({
+        where: { OR: [{ id: input.sessionId }, { roomIdentifier: input.sessionId }] },
+        include: {
+          booking: {
+            include: {
+              learner: true,
+              teacher: true,
+            },
+          },
+        },
+      });
+
+      if (!session) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Session not found" });
+      }
+
+      if (session.booking.learner.userId !== ctx.userId) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only the learner can submit feedback" });
+      }
+
+      return ctx.db.feedback.upsert({
+        where: { bookingId: session.booking.id },
+        create: {
+          bookingId: session.booking.id,
+          teacherId: session.booking.teacherId,
+          learnerId: session.booking.learnerId,
+          rating: input.rating,
+          comments: input.comments?.trim() || null,
+        },
+        update: {
+          rating: input.rating,
+          comments: input.comments?.trim() || null,
+        },
+      });
+    }),
 });
 

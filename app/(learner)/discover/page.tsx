@@ -1,7 +1,7 @@
 /* Discover page — curated teacher marketplace with search, filters, and specific sketchy tilts. */
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { SketchCard } from "@/components/ui/SketchCard";
 import { SketchButton } from "@/components/ui/SketchButton";
@@ -17,10 +17,16 @@ function inr(n: number) {
   }
 }
 
+type SortOption = "Best match" | "Price: Low to High" | "Price: High to Low" | "Highest rated";
+const SORT_OPTIONS: SortOption[] = ["Best match", "Price: Low to High", "Price: High to Low", "Highest rated"];
+
 export default function DiscoverPage() {
   const [activeTopic, setActiveTopic] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
+  const [sortBy, setSortBy] = useState<SortOption>("Best match");
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const { data: teachers = [], isLoading } = trpc.teachers.getAll.useQuery();
   const topics = Array.from(
@@ -28,19 +34,26 @@ export default function DiscoverPage() {
   ).sort();
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filtered = teachers.filter((t) => {
-    const matchesTopic = activeTopic
-      ? t.topics.some((x: { name: string }) => x.name === activeTopic)
-      : true;
-    if (!matchesTopic) return false;
-    if (!normalizedQuery) return true;
-    const fullName = `${t.user.firstName} ${t.user.lastName}`.toLowerCase();
-    const matchesTopicText = t.topics.some((x: { name: string }) =>
-      x.name.toLowerCase().includes(normalizedQuery)
-    );
-    const matchesBio = (t.bio ?? "").toLowerCase().includes(normalizedQuery);
-    return fullName.includes(normalizedQuery) || matchesTopicText || matchesBio;
-  });
+  const filtered = teachers
+    .filter((t) => {
+      const matchesTopic = activeTopic
+        ? t.topics.some((x: { name: string }) => x.name === activeTopic)
+        : true;
+      if (!matchesTopic) return false;
+      if (!normalizedQuery) return true;
+      const fullName = `${t.user.firstName} ${t.user.lastName}`.toLowerCase();
+      const matchesTopicText = t.topics.some((x: { name: string }) =>
+        x.name.toLowerCase().includes(normalizedQuery)
+      );
+      const matchesBio = (t.bio ?? "").toLowerCase().includes(normalizedQuery);
+      return fullName.includes(normalizedQuery) || matchesTopicText || matchesBio;
+    })
+    .sort((a, b) => {
+      if (sortBy === "Price: Low to High") return Number(a.hourlyRate) - Number(b.hourlyRate);
+      if (sortBy === "Price: High to Low") return Number(b.hourlyRate) - Number(a.hourlyRate);
+      if (sortBy === "Highest rated") return (b.avgRating ?? 0) - (a.avgRating ?? 0);
+      return 0;
+    });
 
   return (
     <div className="w-full max-w-7xl mx-auto px-6 lg:px-8 pb-24">
@@ -100,6 +113,7 @@ export default function DiscoverPage() {
           </div>
 
           <input
+            ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -110,8 +124,18 @@ export default function DiscoverPage() {
           />
 
           <div className="pr-3">
-            <button className="text-[13px] text-ink-muted font-medium px-4 py-1.5 relative">
-              Search
+            <button
+              type="button"
+              onClick={() => {
+                if (searchQuery) {
+                  setSearchQuery("");
+                } else {
+                  searchInputRef.current?.focus();
+                }
+              }}
+              className="text-[13px] text-ink-muted font-medium px-4 py-1.5 relative hover:text-ink transition-colors"
+            >
+              {searchQuery ? "Clear" : "Search"}
               <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 80 32">
                 <path d="M 3 3 C 20 2, 60 2, 77 4 C 78 10, 78 22, 76 29 C 60 30, 20 30, 4 28 C 2 22, 2 10, 3 3" fill="none" stroke="currentColor" strokeWidth="1" className="text-ink/[0.12]" vectorEffect="non-scaling-stroke" />
               </svg>
@@ -171,15 +195,40 @@ export default function DiscoverPage() {
           {isLoading ? "Loading teachers…" : `${filtered.length} teacher${filtered.length !== 1 ? "s" : ""} available`}
           {activeTopic ? ` for ${activeTopic}` : ""}
         </p>
-        <button className="text-[13px] text-ink-muted font-medium flex items-center gap-1.5 relative px-3 py-1">
-          Best match
-          <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="w-3 h-3">
-            <path d="M 3 5 L 6 8 L 9 5" />
-          </svg>
-          <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 100 32">
-            <path d="M 4 4 C 30 2, 70 3, 96 5 C 98 10, 97 22, 95 28 C 70 30, 30 29, 4 27 C 2 22, 3 10, 4 4" fill="none" stroke="currentColor" strokeWidth="1" className="text-ink/[0.1]" vectorEffect="non-scaling-stroke" />
-          </svg>
-        </button>
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setSortMenuOpen((o) => !o)}
+            className="text-[13px] text-ink-muted hover:text-ink font-medium flex items-center gap-1.5 relative px-3 py-1 transition-colors"
+          >
+            {sortBy}
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="w-3 h-3">
+              <path d="M 3 5 L 6 8 L 9 5" />
+            </svg>
+            <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 100 32">
+              <path d="M 4 4 C 30 2, 70 3, 96 5 C 98 10, 97 22, 95 28 C 70 30, 30 29, 4 27 C 2 22, 3 10, 4 4" fill="none" stroke="currentColor" strokeWidth="1" className="text-ink/[0.1]" vectorEffect="non-scaling-stroke" />
+            </svg>
+          </button>
+          {sortMenuOpen && (
+            <div className="absolute right-0 mt-2 w-48 rounded-xl bg-warm-white border border-ink/10 shadow-lg py-1 z-30">
+              {SORT_OPTIONS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => {
+                    setSortBy(option);
+                    setSortMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3.5 py-2 text-[13px] transition-colors ${
+                    sortBy === option ? "font-bold text-ink bg-ink/[0.04]" : "text-ink-muted hover:bg-ink/[0.02] hover:text-ink"
+                  }`}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* ── Teacher Grid ─────────────────────────────── */}

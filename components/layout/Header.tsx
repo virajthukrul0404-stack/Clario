@@ -79,7 +79,7 @@ export const Header = () => {
 
         <nav className="flex items-center gap-4 md:gap-8 z-10">
           <Link
-            href="/sign-up"
+            href="/sign-up?role=TEACHER"
             className="hidden md:inline-block text-sm font-medium text-ink-muted hover:text-ink transition-colors"
           >
             For teachers
@@ -91,11 +91,9 @@ export const Header = () => {
             Sign in
           </Link>
           <div className="scale-90 md:scale-100 origin-right">
-            <Link href="/sign-up">
-              <SketchButton variant="primary" className="!px-5 !py-2 !text-sm">
-                Get started
-              </SketchButton>
-            </Link>
+            <SketchButton variant="primary" href="/sign-up" className="!px-5 !py-2 !text-sm">
+              Get started
+            </SketchButton>
           </div>
         </nav>
       </div>

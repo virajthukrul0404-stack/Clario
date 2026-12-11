@@ -29,7 +29,7 @@ export const SketchButton = ({
 }: SketchButtonProps) => {
   const isPrimary = variant === "primary";
 
-  const baseWrapperStyles = `relative inline-flex items-center justify-center px-6 py-3 font-medium text-lg focus:outline-none focus:ring-2 focus:ring-ink-faint focus:ring-offset-2 focus:ring-offset-warm-white ${className}`;
+  const baseWrapperStyles = `relative inline-flex items-center justify-center px-6 py-3 font-medium text-lg cursor-pointer disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-ink-faint focus:ring-offset-2 focus:ring-offset-warm-white ${className}`;
 
   const textStyles = isPrimary ? "text-warm-white" : "text-ink";
   const bgStyles = isPrimary ? "bg-ink" : "bg-transparent";
@@ -73,7 +73,7 @@ export const SketchButton = ({
     </>
   );
 
-  const wrapperProps = {
+  const motionProps = {
     className: `${baseWrapperStyles} ${bgStyles}`,
     onClick,
     initial: "initial",
@@ -83,16 +83,25 @@ export const SketchButton = ({
       initial: { scale: 1, rotate: 0 },
       hover: disabled ? {} : { scale: 1.02, rotate: -0.5, transition: { duration: 0.2 } },
     },
-    disabled,
   };
 
   if (href) {
     return (
       <Link href={href} legacyBehavior passHref>
-        <motion.a {...wrapperProps}>{content}</motion.a>
+        <motion.a
+          {...motionProps}
+          aria-disabled={disabled || undefined}
+          className={`${motionProps.className} ${disabled ? "pointer-events-none opacity-50" : ""}`}
+        >
+          {content}
+        </motion.a>
       </Link>
     );
   }
 
-  return <motion.button {...wrapperProps} type={type}>{content}</motion.button>;
+  return (
+    <motion.button {...motionProps} disabled={disabled} type={type ?? "button"}>
+      {content}
+    </motion.button>
+  );
 };

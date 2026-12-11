@@ -3,6 +3,7 @@
 
 export const dynamic = 'force-dynamic';
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { SketchCard } from "@/components/ui/SketchCard";
 import { TabBar } from "@/components/ui/TabBar";
@@ -33,11 +34,36 @@ function durationLabel(start: Date, end: Date) {
 }
 
 export default function BookingsPage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState("Upcoming");
+  const [confirmAction, setConfirmAction] = useState<{ id: string; mode: "cancel" | "reschedule"; teacherId: string } | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const upcomingQuery = trpc.bookings.getUpcoming.useQuery();
   const pastQuery = trpc.bookings.getPast.useQuery();
+  const cancelMutation = trpc.bookings.cancel.useMutation({
+    onSuccess: async () => {
+      await upcomingQuery.refetch();
+    },
+    onError: (err) => {
+      setActionError(err.message || "Could not update booking.");
+    },
+  });
   const upcoming = (upcomingQuery.data ?? []) as unknown as BookingCard[];
   const past = (pastQuery.data ?? []) as unknown as BookingCard[];
+
+  const handleConfirmBookingAction = async () => {
+    if (!confirmAction) return;
+    setActionError(null);
+    const { id, mode, teacherId } = confirmAction;
+    await cancelMutation.mutateAsync({
+      bookingId: id,
+      reason: mode === "reschedule" ? "Rescheduling session" : "Cancelled by learner",
+    });
+    setConfirmAction(null);
+    if (mode === "reschedule") {
+      router.push(`/book/${teacherId}`);
+    }
+  };
 
   const fadeUp = {
     initial: { opacity: 0, y: 16 },
@@ -100,19 +126,60 @@ export default function BookingsPage() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex gap-3 shrink-0 md:mt-1">
-                      <SketchButton variant="ghost" className="!text-[13px] !px-4 !py-2">Reschedule</SketchButton>
-                      {s.session?.roomIdentifier ? (
-                        <SketchButton
-                          variant="primary"
-                          className="!text-[13px] !px-5 !py-2"
-                          href={`/session/${s.session.roomIdentifier}`}
-                        >
-                          Join
-                        </SketchButton>
-                      ) : null}
+                    <div className="flex flex-wrap gap-2 shrink-0 md:mt-1 items-center">
+                      {confirmAction?.id === s.id ? (
+                        <>
+                          <span className="text-[12px] text-ink-muted mr-1">
+                            {confirmAction.mode === "reschedule" ? "Cancel & rebook?" : "Cancel session?"}
+                          </span>
+                          <SketchButton
+                            variant="primary"
+                            className="!text-[12px] !px-3 !py-1.5"
+                            onClick={() => void handleConfirmBookingAction()}
+                            disabled={cancelMutation.isPending}
+                          >
+                            {cancelMutation.isPending ? "Working..." : "Confirm"}
+                          </SketchButton>
+                          <SketchButton
+                            variant="ghost"
+                            className="!text-[12px] !px-3 !py-1.5"
+                            onClick={() => setConfirmAction(null)}
+                          >
+                            Keep
+                          </SketchButton>
+                        </>
+                      ) : (
+                        <>
+                          <SketchButton
+                            variant="ghost"
+                            className="!text-[13px] !px-4 !py-2"
+                            onClick={() => setConfirmAction({ id: s.id, mode: "reschedule", teacherId: s.teacher.id })}
+                          >
+                            Reschedule
+                          </SketchButton>
+                          <SketchButton
+                            variant="ghost"
+                            className="!text-[13px] !px-4 !py-2"
+                            onClick={() => setConfirmAction({ id: s.id, mode: "cancel", teacherId: s.teacher.id })}
+                          >
+                            Cancel
+                          </SketchButton>
+                          {s.session?.roomIdentifier ? (
+                            <SketchButton
+                              variant="primary"
+                              className="!text-[13px] !px-5 !py-2"
+                              href={`/session/${s.session.roomIdentifier}`}
+                            >
+                              Join
+                            </SketchButton>
+                          ) : null}
+                        </>
+                      )}
                     </div>
                   </div>
+                  {actionError && confirmAction?.id === s.id && (
+                    <p className="mt-2 text-[12px] text-red-600">{actionError}</p>
+                  )}
                   {s.notes && (
                     <div className="mt-4 pt-3 border-t border-ink/[0.06]">
                       <p className="text-[13px] text-ink/40 italic leading-relaxed">

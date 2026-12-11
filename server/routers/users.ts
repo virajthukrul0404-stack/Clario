@@ -275,4 +275,84 @@ export const usersRouter = router({
         }
       });
     }),
+  updateLearnerSettings: protectedProcedure
+    .input(z.object({
+      firstName: z.string().min(1),
+      lastName: z.string(),
+      timezone: z.string().min(1),
+      goals: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const imageUrl = ctx.clerkUser.imageUrl ?? null;
+      await ctx.db.user.update({
+        where: { id: ctx.userId },
+        data: {
+          firstName: input.firstName.trim(),
+          lastName: input.lastName.trim(),
+          timezone: input.timezone,
+          imageUrl,
+        },
+      });
+      return ctx.db.learnerProfile.upsert({
+        where: { userId: ctx.userId },
+        create: {
+          userId: ctx.userId,
+          goals: input.goals,
+          onboardingCompleted: true,
+        },
+        update: {
+          goals: input.goals,
+        },
+      });
+    }),
+  updateTeacherSettings: protectedProcedure
+    .input(z.object({
+      firstName: z.string().min(1),
+      lastName: z.string(),
+      bio: z.string(),
+      hourlyRate: z.number().min(0).optional(),
+      isAccepting: z.boolean().optional(),
+      sessionDurations: z
+        .array(z.number().int().refine((v) => SESSION_DURATION_OPTIONS.includes(v as (typeof SESSION_DURATION_OPTIONS)[number])))
+        .min(1)
+        .optional(),
+      bufferMinutes: z.number().int().min(0).max(60).optional(),
+      advanceBookingDays: z.number().int().min(1).max(60).optional(),
+      cancellationNoticeHours: z.number().int().min(1).max(168).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const imageUrl = ctx.clerkUser.imageUrl ?? null;
+      const existing = await ctx.db.teacherProfile.findUnique({
+        where: { userId: ctx.userId },
+      });
+      if (!existing) {
+        throw new Error("Teacher profile required");
+      }
+
+      await ctx.db.user.update({
+        where: { id: ctx.userId },
+        data: {
+          firstName: input.firstName.trim(),
+          lastName: input.lastName.trim(),
+          imageUrl,
+        },
+      });
+
+      const sessionDurations = input.sessionDurations
+        ? normalizeSessionDurations(input.sessionDurations)
+        : undefined;
+
+      return ctx.db.teacherProfile.update({
+        where: { id: existing.id },
+        data: {
+          bio: input.bio,
+          hourlyRate: input.hourlyRate ?? existing.hourlyRate,
+          isAccepting: input.isAccepting ?? existing.isAccepting,
+          sessionDurations: sessionDurations ?? existing.sessionDurations,
+          bufferMinutes: input.bufferMinutes ?? existing.bufferMinutes,
+          advanceBookingDays: input.advanceBookingDays ?? existing.advanceBookingDays,
+          cancellationNoticeHours: input.cancellationNoticeHours ?? existing.cancellationNoticeHours,
+        },
+      });
+    }),
 });

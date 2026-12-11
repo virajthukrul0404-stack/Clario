@@ -226,7 +226,7 @@ const TeacherCard = ({ teacher }: { teacher: (typeof teachers)[0] }) => {
           {teacher.tags.map((tag) => (
             <span
               key={tag}
-              className="px-3 py-1 text-xs font-semibold text-ink-muted relative"
+              className="px-3.5 py-1.5 text-xs font-semibold text-ink-muted relative"
             >
               <svg
                 className="absolute inset-0 w-full h-full pointer-events-none"
@@ -248,7 +248,11 @@ const TeacherCard = ({ teacher }: { teacher: (typeof teachers)[0] }) => {
         </div>
 
         {/* CTA */}
-        <SketchButton variant="ghost" className="w-full text-sm py-2">
+        <SketchButton
+          variant="ghost"
+          href="/discover"
+          className="w-full text-sm py-2"
+        >
           Book a session
         </SketchButton>
       </div>
@@ -306,7 +310,7 @@ export const FeaturedTeachers = () => {
   };
 
   return (
-    <section ref={sectionRef} className="w-full bg-warm-white py-[140px] px-6 md:px-12 overflow-visible">
+    <section id="featured-teachers" ref={sectionRef} className="w-full bg-warm-white py-[140px] px-6 md:px-12 overflow-visible">
       <div className="max-w-6xl mx-auto">
         {/* Section Heading */}
         <motion.div

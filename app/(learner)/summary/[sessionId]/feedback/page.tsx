@@ -1,14 +1,16 @@
-/* Feedback page — five thoughtful questions with custom rating circles and spark animations. */
+/* Feedback page — wired to real session metadata and feedback submission. */
 "use client";
 
-export const dynamic = 'force-dynamic';
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { SketchButton } from "@/components/ui/SketchButton";
+import { trpc } from "@/lib/trpc/client";
 
 function RatingCircle({ value, selected, onClick }: { value: number; selected: boolean; onClick: () => void }) {
   return (
     <motion.button
+      type="button"
       onClick={onClick}
       className="relative"
       whileHover={{ scale: 1.1 }}
@@ -21,7 +23,6 @@ function RatingCircle({ value, selected, onClick }: { value: number; selected: b
         animate={selected ? { scale: [1, 1.15, 1] } : {}}
         transition={{ duration: 0.3 }}
       >
-        {/* Sketch border when not selected */}
         {!selected && (
           <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 48 48">
             <circle cx="24" cy="24" r="22" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-ink/[0.15]" />
@@ -30,7 +31,6 @@ function RatingCircle({ value, selected, onClick }: { value: number; selected: b
         0{value}
       </motion.div>
 
-      {/* Spark lines on selection */}
       {selected && (
         <>
           {[0, 90, 180, 270].map((angle) => (
@@ -51,12 +51,48 @@ function RatingCircle({ value, selected, onClick }: { value: number; selected: b
   );
 }
 
-export default function FeedbackPage() {
+export default function FeedbackPage({ params }: { params: { sessionId: string } }) {
+  const router = useRouter();
+  const summaryQ = trpc.sessions.getSummary.useQuery({ sessionId: params.sessionId });
+  const submitM = trpc.sessions.submitFeedback.useMutation({
+    onSuccess: () => {
+      router.push(`/summary/${params.sessionId}`);
+    },
+    onError: (err) => {
+      setErrorMessage(err.message || "Could not submit feedback.");
+    },
+  });
+
   const [rating, setRating] = useState<number | null>(null);
   const [wellText, setWellText] = useState("");
   const [improveText, setImproveText] = useState("");
   const [recommend, setRecommend] = useState<"yes" | "maybe" | null>(null);
   const [bookAgain, setBookAgain] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const teacherName = summaryQ.data
+    ? `${summaryQ.data.booking.teacher.user.firstName} ${summaryQ.data.booking.teacher.user.lastName}`.trim() || "your teacher"
+    : "your teacher";
+
+  const handleSubmit = () => {
+    if (!rating) {
+      setErrorMessage("Please select an overall rating (1 to 5).");
+      return;
+    }
+    setErrorMessage(null);
+    const parts = [
+      wellText.trim(),
+      improveText.trim() ? `Next time: ${improveText.trim()}` : "",
+      recommend ? `Recommend: ${recommend === "yes" ? "Yes" : "Maybe"}` : "",
+      bookAgain ? "Would book again" : "",
+    ].filter(Boolean);
+
+    submitM.mutate({
+      sessionId: params.sessionId,
+      rating,
+      comments: parts.join("\n\n") || undefined,
+    });
+  };
 
   return (
     <div className="w-full max-w-[580px] mx-auto px-6 py-12 pb-24">
@@ -73,12 +109,11 @@ export default function FeedbackPage() {
           ?
         </h1>
         <p className="text-ink-muted text-[16px] mt-3 leading-relaxed">
-          Your feedback helps Maya improve and helps other learners decide.
+          Your feedback helps {teacherName} improve and helps other learners decide.
         </p>
       </motion.div>
 
       <div className="flex flex-col gap-10 mt-12">
-        {/* Q1: Overall rating */}
         <div>
           <p className="text-[15px] font-bold text-ink mb-5">How was the session overall?</p>
           <div className="flex gap-3">
@@ -88,14 +123,13 @@ export default function FeedbackPage() {
           </div>
         </div>
 
-        {/* Q2: What went well */}
         <div>
           <p className="text-[15px] font-bold text-ink mb-4">What went particularly well?</p>
           <div className="relative">
             <textarea
               value={wellText}
               onChange={(e) => setWellText(e.target.value)}
-              placeholder='The explanation of X was really clear when...'
+              placeholder="The explanation of X was really clear when..."
               className="w-full min-h-[100px] p-4 bg-transparent text-ink text-[15px] placeholder:text-ink-muted/50 outline-none resize-y leading-relaxed"
             />
             <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 400 100">
@@ -104,7 +138,6 @@ export default function FeedbackPage() {
           </div>
         </div>
 
-        {/* Q3: Explore differently */}
         <div>
           <p className="text-[15px] font-bold text-ink mb-4">
             Is there anything you&apos;d like to explore differently next time?
@@ -122,7 +155,6 @@ export default function FeedbackPage() {
           </div>
         </div>
 
-        {/* Q4: Recommend */}
         <div>
           <p className="text-[15px] font-bold text-ink mb-4">
             Would you recommend this teacher to someone you know?
@@ -141,9 +173,8 @@ export default function FeedbackPage() {
           </div>
         </div>
 
-        {/* Q5: Book again */}
         <div className="flex items-center gap-3">
-          <button onClick={() => setBookAgain(!bookAgain)} className="flex-shrink-0">
+          <button type="button" onClick={() => setBookAgain(!bookAgain)} className="flex-shrink-0">
             <svg viewBox="0 0 20 20" className="w-5 h-5 text-ink">
               <rect x="1" y="1" width="18" height="18" rx="4" fill="none" stroke="currentColor" strokeWidth="1.5" />
               {bookAgain && (
@@ -158,17 +189,29 @@ export default function FeedbackPage() {
             </svg>
           </button>
           <span className="text-[15px] text-ink">
-            I&apos;d like to book another session with Maya
+            I&apos;d like to book another session with {teacherName}
           </span>
         </div>
       </div>
 
-      {/* Submit */}
+      {errorMessage && (
+        <p className="mt-6 text-[13px] text-red-600">{errorMessage}</p>
+      )}
+
       <div className="mt-12">
-        <SketchButton variant="primary" className="w-full !text-[15px] !py-3">
-          Submit feedback
+        <SketchButton
+          variant="primary"
+          className="w-full !text-[15px] !py-3"
+          onClick={handleSubmit}
+          disabled={submitM.isPending}
+        >
+          {submitM.isPending ? "Submitting..." : "Submit feedback"}
         </SketchButton>
-        <button className="w-full text-center text-[14px] text-ink-faint mt-4 hover:text-ink-muted transition-colors">
+        <button
+          type="button"
+          onClick={() => router.push("/dashboard")}
+          className="w-full text-center text-[14px] text-ink-faint mt-4 hover:text-ink-muted transition-colors"
+        >
           Skip for now
         </button>
       </div>

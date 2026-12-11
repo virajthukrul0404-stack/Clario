@@ -131,6 +131,7 @@ export default function TeacherSetupPage() {
   // Step 4 state
   const [rates, setRates] = useState<Record<string, string>>({});
   const [freeIntro, setFreeIntro] = useState(false);
+  const [payoutNotice, setPayoutNotice] = useState<string | null>(null);
   const [setupError, setSetupError] = useState<string | null>(null);
 
   const setupMutation = trpc.users.teacherSetupProfile.useMutation({
@@ -472,12 +473,30 @@ export default function TeacherSetupPage() {
                 </div>
 
                 <h3 className="text-[18px] font-bold text-ink mb-3">How should we pay you?</h3>
-                <SketchButton variant="primary" className="w-full !py-3 !text-[15px] mb-3">Connect with Stripe</SketchButton>
+                <SketchButton
+                  variant="primary"
+                  className="w-full !py-3 !text-[15px] mb-3"
+                  onClick={() => setPayoutNotice("Stripe Connect payout onboarding can be completed from Teacher Settings after setup.")}
+                >
+                  Connect with Stripe
+                </SketchButton>
                 <p className="text-[13px] text-ink/40 text-center mb-4 leading-relaxed">
                   Clario takes a 15% platform fee. Payments are held until 24 hours after a session completes, then released to your connected account.
                 </p>
+                {payoutNotice && (
+                  <p className="text-[13px] text-ink-muted text-center mb-4">
+                    {payoutNotice}
+                  </p>
+                )}
                 <div className="flex justify-center mb-10">
-                  <SketchButton variant="ghost" className="!text-[13px] !px-4 !py-2">Set up payout later</SketchButton>
+                  <SketchButton
+                    variant="ghost"
+                    className="!text-[13px] !px-4 !py-2"
+                    onClick={handleComplete}
+                    disabled={!fullName.trim() || setupMutation.isPending}
+                  >
+                    Set up payout later
+                  </SketchButton>
                 </div>
 
                 {setupError && (

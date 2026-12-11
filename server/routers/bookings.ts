@@ -266,5 +266,26 @@ export const bookingsRouter = router({
 
       return updated;
     }),
+
+  updateNotes: protectedProcedure
+    .input(z.object({ bookingId: z.string(), notes: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const booking = await ctx.db.booking.findUnique({
+        where: { id: input.bookingId },
+        include: { teacher: true, learner: true },
+      });
+      if (!booking) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Booking not found" });
+      }
+      const isParticipant =
+        booking.teacher.userId === ctx.userId || booking.learner.userId === ctx.userId;
+      if (!isParticipant) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Not authorized" });
+      }
+      return ctx.db.booking.update({
+        where: { id: booking.id },
+        data: { notes: input.notes },
+      });
+    }),
 });
 

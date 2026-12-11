@@ -1,12 +1,13 @@
-/* Learner Settings — profile, learning goals, notification toggles with sticky save bar. */
+/* Learner Settings — profile, learning goals, notification toggles backed by Clerk + Prisma. */
 "use client";
 
-export const dynamic = 'force-dynamic';
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useUser } from "@clerk/nextjs";
 import { motion, AnimatePresence } from "framer-motion";
 import { SketchButton } from "@/components/ui/SketchButton";
 import { SketchDivider } from "@/components/ui/SketchDivider";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
+import { trpc } from "@/lib/trpc/client";
 
 const NOTIFICATION_SETTINGS = [
   { id: "reminders", label: "Session reminders", desc: "Get notified 30 minutes before each session", default: true },
@@ -17,17 +18,87 @@ const NOTIFICATION_SETTINGS = [
 ];
 
 export default function LearnerSettingsPage() {
-  const [firstName, setFirstName] = useState("Aayush");
-  const [lastName, setLastName] = useState("Sharma");
-  const [bio, setBio] = useState("");
-  const [goals, setGoals] = useState("I want to understand SaaS pricing strategy deeply enough to restructure our pricing page with confidence. Right now I'm making pricing decisions based on what competitors charge, and I know that's not right.");
+  const { user: clerkUser } = useUser();
+  const meQ = trpc.users.getCurrentUser.useQuery();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [goals, setGoals] = useState("");
   const [timezone, setTimezone] = useState("Asia/Kolkata");
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [notifications, setNotifications] = useState(
     Object.fromEntries(NOTIFICATION_SETTINGS.map((n) => [n.id, n.default]))
   );
   const [isDirty, setDirty] = useState(false);
 
-  const markDirty = () => setDirty(true);
+  const syncFromUser = () => {
+    const me = meQ.data;
+    if (!me) return;
+    setFirstName(me.firstName ?? "");
+    setLastName(me.lastName ?? "");
+    setTimezone(me.timezone || "Asia/Kolkata");
+    setGoals(me.learnerProfile?.goals ?? "");
+    setDirty(false);
+  };
+
+  useEffect(() => {
+    if (meQ.data && !isDirty) {
+      setFirstName(meQ.data.firstName ?? "");
+      setLastName(meQ.data.lastName ?? "");
+      setTimezone(meQ.data.timezone || "Asia/Kolkata");
+      setGoals(meQ.data.learnerProfile?.goals ?? "");
+    }
+  }, [meQ.data, isDirty]);
+
+  const updateSettingsM = trpc.users.updateLearnerSettings.useMutation({
+    onSuccess: async () => {
+      setSaveError(null);
+      setSaveMessage("Settings saved.");
+      setDirty(false);
+      await meQ.refetch();
+    },
+    onError: (err) => {
+      setSaveMessage(null);
+      setSaveError(err.message || "Could not save settings.");
+    },
+  });
+
+  const markDirty = () => {
+    setSaveMessage(null);
+    setSaveError(null);
+    setDirty(true);
+  };
+
+  const handlePhotoUpload = async (file: File) => {
+    setPhotoError(null);
+    const preview = URL.createObjectURL(file);
+    setPhotoPreviewUrl(preview);
+    try {
+      await clerkUser?.setProfileImage({ file });
+      await meQ.refetch();
+    } catch {
+      setPhotoError("Couldn't upload that photo. Please try a JPG or PNG under 2 MB.");
+    }
+  };
+
+  const handleSave = () => {
+    if (!firstName.trim()) {
+      setSaveError("First name is required.");
+      return;
+    }
+    updateSettingsM.mutate({
+      firstName,
+      lastName,
+      timezone,
+      goals,
+    });
+  };
+
+  const avatarSrc = photoPreviewUrl ?? clerkUser?.imageUrl ?? meQ.data?.imageUrl ?? null;
 
   return (
     <div className="w-full max-w-[680px] mx-auto px-6 py-12 pb-32">
@@ -43,24 +114,54 @@ export default function LearnerSettingsPage() {
         </span>
       </motion.h1>
 
+      {saveMessage && <p className="mt-3 text-[14px] text-emerald-700">{saveMessage}</p>}
+      {saveError && <p className="mt-3 text-[14px] text-red-600">{saveError}</p>}
+
       {/* ── Section 1: Profile ────────────────────── */}
       <section className="mt-10">
         <h2 className="text-[18px] font-bold text-ink mb-6">Your profile</h2>
 
         {/* Photo upload */}
         <div className="flex items-center gap-6 mb-6">
-          <button className="w-24 h-24 rounded-full flex flex-col items-center justify-center gap-1 hover:bg-ink/[0.02] transition-colors relative">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="w-6 h-6 text-ink-muted">
-              <rect x="3" y="5" width="18" height="14" rx="2" />
-              <circle cx="12" cy="12" r="3" />
-              <path d="M8 5V3h8v2" />
-            </svg>
-            <span className="text-[11px] text-ink-muted">Upload photo</span>
-            {/* Dashed border */}
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="w-24 h-24 rounded-full flex flex-col items-center justify-center gap-1 hover:bg-ink/[0.02] transition-colors relative overflow-hidden"
+          >
+            {avatarSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={avatarSrc} alt="Profile" className="w-full h-full object-cover" />
+            ) : (
+              <>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="w-6 h-6 text-ink-muted">
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M8 5V3h8v2" />
+                </svg>
+                <span className="text-[11px] text-ink-muted">Upload photo</span>
+              </>
+            )}
             <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 96 96">
               <circle cx="48" cy="48" r="46" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="6 4" className="text-ink/[0.15]" />
             </svg>
           </button>
+          <div>
+            <SketchButton variant="ghost" className="!text-[13px] !px-4 !py-1.5" onClick={() => fileInputRef.current?.click()}>
+              Change photo
+            </SketchButton>
+            <p className="text-[12px] text-ink/40 mt-1">JPG or PNG, max 2 MB</p>
+            {photoError && <p className="text-[12px] text-red-600 mt-1">{photoError}</p>}
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handlePhotoUpload(file);
+            }}
+          />
         </div>
 
         {/* Name inputs */}
@@ -96,6 +197,7 @@ export default function LearnerSettingsPage() {
             onChange={(e) => { setTimezone(e.target.value); markDirty(); }}
             className="w-full p-4 bg-transparent text-ink text-[15px] font-medium outline-none appearance-none cursor-pointer"
           >
+            <option value="UTC">UTC</option>
             <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
             <option value="America/New_York">America/New_York (EST)</option>
             <option value="Europe/London">Europe/London (GMT)</option>
@@ -107,19 +209,6 @@ export default function LearnerSettingsPage() {
           </svg>
           <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 400 50">
             <path d="M 6 5 C 100 2, 300 3, 394 5 C 396 15, 395 35, 393 45 C 300 48, 100 47, 6 45 C 4 35, 5 15, 6 5" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-ink/[0.12]" vectorEffect="non-scaling-stroke" strokeLinecap="round" />
-          </svg>
-        </div>
-
-        {/* Bio */}
-        <div className="relative">
-          <textarea
-            value={bio}
-            onChange={(e) => { setBio(e.target.value); markDirty(); }}
-            className="w-full min-h-[100px] p-4 bg-transparent text-ink text-[15px] font-medium outline-none resize-y leading-relaxed"
-            placeholder="Tell teachers a bit about yourself..."
-          />
-          <svg className="absolute inset-0 w-full h-full pointer-events-none" preserveAspectRatio="none" viewBox="0 0 400 100">
-            <path d="M 6 6 C 100 3, 300 4, 394 6 C 396 25, 395 75, 393 94 C 300 97, 100 96, 6 94 C 4 75, 5 25, 6 6" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-ink/[0.12]" vectorEffect="non-scaling-stroke" strokeLinecap="round" />
           </svg>
         </div>
       </section>
@@ -180,11 +269,16 @@ export default function LearnerSettingsPage() {
           >
             <span className="text-[14px] text-ink-muted">You have unsaved changes</span>
             <div className="flex gap-3">
-              <SketchButton variant="ghost" onClick={() => setDirty(false)} className="!text-[13px] !px-5 !py-2">
+              <SketchButton variant="ghost" onClick={syncFromUser} className="!text-[13px] !px-5 !py-2">
                 Discard
               </SketchButton>
-              <SketchButton variant="primary" onClick={() => setDirty(false)} className="!text-[13px] !px-5 !py-2">
-                Save changes
+              <SketchButton
+                variant="primary"
+                onClick={handleSave}
+                disabled={updateSettingsM.isPending}
+                className="!text-[13px] !px-5 !py-2"
+              >
+                {updateSettingsM.isPending ? "Saving..." : "Save changes"}
               </SketchButton>
             </div>
           </motion.div>

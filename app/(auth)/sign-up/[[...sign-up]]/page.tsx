@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 import "@/lib/normalize-clerk-env";
+import Link from "next/link";
 import { SignUp } from "@clerk/nextjs";
 import { Doodle } from "@/components/ui/Doodle";
 
@@ -27,7 +28,7 @@ export default function SignUpPage({
       <div className="hidden lg:flex flex-col w-1/2 bg-ink p-12 lg:p-20 relative overflow-hidden shrink-0">
         <div className="relative z-10 flex flex-col h-full justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-warm-white flex items-center gap-2 tracking-tight">
+            <Link href="/" className="text-3xl font-bold text-warm-white flex items-center gap-2 tracking-tight w-fit">
               <span className="w-5 h-5 text-warm-white">
                 <svg
                   viewBox="0 0 20 20"
@@ -40,7 +41,7 @@ export default function SignUpPage({
                 </svg>
               </span>
               Clario
-            </h1>
+            </Link>
             <p className="mt-4 text-warm-white/70 font-hand text-3xl max-w-sm leading-snug">
               Learn anything. Teach everything. Let&apos;s grow together.
             </p>
@@ -78,7 +79,7 @@ export default function SignUpPage({
           appearance={{
             elements: {
               rootBox: "w-full max-w-[440px]",
-              card: "shadow-none bg-transparent rounded-2xl",
+              card: "shadow-none bg-warm-white rounded-2xl",
               headerTitle: "text-ink font-bold text-3xl font-sans",
               headerSubtitle: "text-ink-muted font-sans",
               socialButtonsBlockButton:
@@ -91,6 +92,8 @@ export default function SignUpPage({
                 "border-2 border-ink rounded-xl bg-transparent focus:ring-0 focus:border-ink focus:outline-none h-12 text-ink transition-all",
               formButtonPrimary:
                 "bg-ink hover:bg-ink/90 text-warm-white rounded-xl h-12 font-semibold font-sans mt-2 transition-all",
+              footer: "bg-warm-white border-t border-ink/10",
+              footerAction: "bg-warm-white",
               footerActionText: "text-ink-muted",
               footerActionLink: "text-ink font-bold hover:text-ink/80",
               identityPreviewText: "text-ink font-semibold",
@@ -98,7 +101,7 @@ export default function SignUpPage({
             },
             variables: {
               colorPrimary: "#1A1916",
-              colorBackground: "transparent",
+              colorBackground: "#F9F8F6",
               colorText: "#1A1916",
               colorDanger: "#ff3333",
               fontFamily: "inherit",

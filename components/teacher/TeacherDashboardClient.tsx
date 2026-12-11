@@ -1,7 +1,7 @@
 /* Purpose: Teacher dashboard UI fed by server-fetched real data. */
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { motion } from "framer-motion";
 import { SketchCard } from "@/components/ui/SketchCard";
 import { ProfileAvatar } from "@/components/ui/ProfileAvatar";
@@ -13,6 +13,7 @@ type TodayBooking = {
   id: string;
   startTime: Date;
   endTime: Date;
+  notes?: string | null;
   learner: { user: { firstName: string; lastName: string; imageUrl: string | null } };
   session: { roomIdentifier: string } | null;
   teacher: { topics: { name: string }[] };
@@ -36,6 +37,8 @@ export function TeacherDashboardClient(props: {
   paymentsThisMonth: PaymentRow[];
   feedback: FeedbackRow[];
 }) {
+  const [expandedPrepId, setExpandedPrepId] = useState<string | null>(null);
+
   const fadeUp = {
     initial: { opacity: 0, y: 16 },
     animate: { opacity: 1, y: 0 },
@@ -107,7 +110,13 @@ export function TeacherDashboardClient(props: {
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="text-[14px] text-ink-muted">{time} · {duration}</span>
-                      <SketchButton variant="ghost" className="!text-[13px] !px-4 !py-1.5">Prepare</SketchButton>
+                      <SketchButton
+                        variant="ghost"
+                        className="!text-[13px] !px-4 !py-1.5"
+                        onClick={() => setExpandedPrepId((prev) => (prev === b.id ? null : b.id))}
+                      >
+                        {expandedPrepId === b.id ? "Hide prep" : "Prepare"}
+                      </SketchButton>
                       {b.session?.roomIdentifier ? (
                         <SketchButton variant="primary" className="!text-[13px] !px-4 !py-1.5" href={`/session/${b.session.roomIdentifier}`}>
                           Join
@@ -115,6 +124,14 @@ export function TeacherDashboardClient(props: {
                       ) : null}
                     </div>
                   </div>
+                  {expandedPrepId === b.id && (
+                    <div className="mt-4 pt-3 border-t border-ink/[0.06]">
+                      <p className="text-[13px] text-ink-muted">
+                        <span className="font-medium text-ink">Learner prep note:</span>{" "}
+                        {b.notes?.trim() ? b.notes : "No prep notes shared for this session yet."}
+                      </p>
+                    </div>
+                  )}
                 </SketchCard>
               );
             })}

@@ -3,10 +3,9 @@ export const dynamic = 'force-dynamic';
 
 import React from "react";
 import { SketchCard } from "@/components/ui/SketchCard";
-import { SketchButton } from "@/components/ui/SketchButton";
 import { SketchDivider } from "@/components/ui/SketchDivider";
 import { EarningsBar } from "@/components/teacher/EarningsBar";
-import { TransactionRow } from "@/components/teacher/TransactionRow";
+import { TransactionsList } from "@/components/teacher/TransactionsList";
 import "@/lib/normalize-clerk-env";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
@@ -137,49 +136,17 @@ export default async function TeacherEarningsPage() {
 
       <SketchDivider />
 
-      {/* Transactions */}
-      <div className="mb-12 mt-8">
-        <h3 className="text-[20px] font-bold text-ink mb-5">
-          Recent <span className="font-hand" style={{ transform: "rotate(-1deg)", display: "inline-block" }}>transactions</span>
-        </h3>
-        <div className="flex flex-col">
-          {payments.slice(0, 12).map((p, i) => {
-            const learnerName = `${p.booking.learner.user.firstName} ${p.booking.learner.user.lastName}`.trim();
-            const topic = p.booking.teacher.topics?.[0]?.name ?? "Session";
-            const date = p.booking.startTime.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-            const status = p.status === "PAID_OUT" ? "Paid" : "Pending";
-            return (
-            <React.Fragment key={i}>
-              <TransactionRow topic={topic} learner={learnerName} date={date} amount={Number(p.amount)} status={status} />
-              {i < Math.min(11, payments.length - 1) && <SketchDivider />}
-            </React.Fragment>
-          );
-          })}
-        </div>
-      </div>
-
-      <SketchDivider />
-
-      {/* Payout Settings */}
-      <div className="mt-8">
-        <h3 className="text-[20px] font-bold text-ink mb-5">
-          Payout <span className="font-hand" style={{ transform: "rotate(-1deg)", display: "inline-block" }}>settings</span>
-        </h3>
-        <SketchCard className="p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <span className="w-2.5 h-2.5 rounded-full bg-ink inline-block" />
-            <span className="text-[15px] font-medium text-ink">Stripe Connect — Connected</span>
-          </div>
-          <div className="flex flex-col gap-2 text-[14px] text-ink-muted ml-5">
-            <span>Bank account ending in 4242</span>
-            <span>Payout schedule: Weekly every Monday</span>
-          </div>
-          <div className="flex gap-3 mt-6 flex-wrap">
-            <SketchButton variant="ghost" className="!text-[13px] !px-4 !py-2">Manage payout settings</SketchButton>
-            <SketchButton variant="ghost" className="!text-[13px] !px-4 !py-2">View full transaction history</SketchButton>
-          </div>
-        </SketchCard>
-      </div>
+      <TransactionsList
+        stripeConnected={Boolean(user.teacherProfile.stripeConnectId)}
+        transactions={payments.map((p) => ({
+          id: p.id,
+          topic: p.booking.teacher.topics?.[0]?.name ?? "Session",
+          learner: `${p.booking.learner.user.firstName} ${p.booking.learner.user.lastName}`.trim() || "Learner",
+          date: p.booking.startTime.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+          amount: Number(p.amount),
+          status: p.status === "PAID_OUT" ? "Paid" : "Pending",
+        }))}
+      />
     </div>
   );
 }
