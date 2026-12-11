@@ -27,8 +27,14 @@ export default function SessionSummaryTab({
             `${m.senderName}: ${m.content}`)
         }),
       });
-      const data = await res.json();
-      setSummary(data.summary);
+      const data = (await res.json().catch(() => null)) as
+        | { summary?: string; error?: string }
+        | null;
+      if (!res.ok) {
+        setSummary(data?.error ?? "Failed to generate summary. Please try again.");
+      } else {
+        setSummary(data?.summary ?? "Could not generate summary.");
+      }
     } catch {
       setSummary("Failed to generate summary. Please try again.");
     } finally {

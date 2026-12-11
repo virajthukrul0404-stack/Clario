@@ -37,6 +37,18 @@ export default async function SessionPage({
     );
   }
 
+  const isParticipant =
+    user.id === session.booking.teacher.userId ||
+    user.id === session.booking.learner.userId;
+
+  if (!isParticipant) {
+    return (
+      <div className="flex h-screen items-center justify-center text-gray-500">
+        You do not have access to this session.
+      </div>
+    );
+  }
+
   const serializedSession = JSON.parse(JSON.stringify(session));
 
   return <SessionRoom session={serializedSession} currentUserId={user.id} />;

@@ -59,7 +59,7 @@ type SessionEventPayloadMap = {
   "room:presence": SessionRoomPresence;
   "peer:left": { userId?: string | null };
   "session:ended": { sessionId: string; endedByUserId?: string | null };
-  "whiteboard:draw": WhiteboardStroke[];
+  "whiteboard:draw": WhiteboardStroke[] | { strokes: WhiteboardStroke[] };
   "whiteboard:clear": undefined;
   "whiteboard:state": { isActive: boolean; isLocked: boolean };
   "notes:sync": { content: string };
@@ -360,7 +360,9 @@ function bindSocketRoom(
     bindings.onEvent?.("session:ended", payload);
   };
 
-  const handleWhiteboardDraw = (payload: WhiteboardStroke[]) => bindings.onEvent?.("whiteboard:draw", payload);
+  const handleWhiteboardDraw = (
+    payload: WhiteboardStroke[] | { strokes: WhiteboardStroke[] }
+  ) => bindings.onEvent?.("whiteboard:draw", payload);
   const handleWhiteboardClear = () => bindings.onEvent?.("whiteboard:clear", undefined);
   const handleWhiteboardState = (payload: { isActive: boolean; isLocked: boolean }) => bindings.onEvent?.("whiteboard:state", payload);
   const handleNotesSync = (payload: { content: string }) => bindings.onEvent?.("notes:sync", payload);
@@ -499,7 +501,9 @@ function bindPusherRoom(
     bindings.onEvent?.("session:ended", payload);
   };
 
-  const handleWhiteboardDraw = (payload: WhiteboardStroke[]) => bindings.onEvent?.("whiteboard:draw", payload);
+  const handleWhiteboardDraw = (
+    payload: WhiteboardStroke[] | { strokes: WhiteboardStroke[] }
+  ) => bindings.onEvent?.("whiteboard:draw", payload);
   const handleWhiteboardClear = () => bindings.onEvent?.("whiteboard:clear", undefined);
   const handleWhiteboardState = (payload: { isActive: boolean; isLocked: boolean }) => bindings.onEvent?.("whiteboard:state", payload);
   const handleNotesSync = (payload: { content: string }) => bindings.onEvent?.("notes:sync", payload);

@@ -19,6 +19,7 @@ type BookingCard = {
   endTime: Date | string;
   notes: string | null;
   teacher: {
+    id: string;
     hourlyRate: unknown;
     user: { firstName: string; lastName: string; imageUrl: string | null };
     topics: { name: string }[];
@@ -205,7 +206,7 @@ export default function BookingsPage() {
                       {s.session?.id ? (
                         <SketchButton variant="ghost" className="!text-[12px] !px-3 !py-1.5" href={`/summary/${s.session.id}`}>Summary</SketchButton>
                       ) : null}
-                      <SketchButton variant="ghost" className="!text-[12px] !px-3 !py-1.5">Book again</SketchButton>
+                      <SketchButton variant="ghost" className="!text-[12px] !px-3 !py-1.5" href={`/book/${s.teacher.id}`}>Book again</SketchButton>
                     </div>
                   </div>
                 </div>

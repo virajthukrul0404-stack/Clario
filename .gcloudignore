@@ -1,6 +1,6 @@
 .git
 .next
-.codex-run
+.clario-run
 node_modules
 test-results
 coverage

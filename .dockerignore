@@ -1,1 +1,13 @@
+.git
 .next
+.clario-run
+node_modules
+test-results
+coverage
+.env
+.env.local
+.env.*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+tsconfig.tsbuildinfo

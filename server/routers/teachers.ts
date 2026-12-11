@@ -67,7 +67,7 @@ export const teachersRouter = router({
       const teacher = await ctx.db.teacherProfile.findUnique({
         where: { username: input.username },
         include: {
-          user: true,
+          user: { select: { firstName: true, lastName: true, imageUrl: true } },
           topics: true,
           availability: true,
           feedbacks: {
@@ -77,16 +77,8 @@ export const teachersRouter = router({
                   user: { select: { firstName: true, lastName: true, imageUrl: true } },
                 },
               },
-              booking: { include: { session: true } },
             },
             orderBy: { createdAt: "desc" },
-          },
-          bookings: {
-            include: {
-              session: true,
-              learner: { include: { user: { select: { firstName: true, lastName: true, imageUrl: true } } } },
-            },
-            orderBy: { startTime: "asc" },
           },
         },
       });
@@ -103,7 +95,7 @@ export const teachersRouter = router({
       const teacher = await ctx.db.teacherProfile.findUnique({
         where: { id: input.teacherId },
         include: {
-          user: true,
+          user: { select: { firstName: true, lastName: true, imageUrl: true } },
           topics: true,
           availability: true,
           feedbacks: {
@@ -170,7 +162,7 @@ export const teachersRouter = router({
       const booked = await ctx.db.booking.findMany({
         where: {
           teacherId: input.teacherId,
-          status: "CONFIRMED",
+          status: { in: ["CONFIRMED", "PENDING"] },
           startTime: { gte: weekStart, lt: weekEnd },
         },
         select: { startTime: true, endTime: true },

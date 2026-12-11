@@ -1,7 +1,6 @@
 /* Teacher Onboarding Setup — Four-step flow: Identity, Topics, Availability, Pricing. */
 "use client";
 
-export const dynamic = 'force-dynamic';
 import React, { useState, useRef } from "react";
 import "@/lib/normalize-clerk-env";
 import { motion, AnimatePresence } from "framer-motion";
@@ -9,6 +8,14 @@ import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { SketchButton } from "@/components/ui/SketchButton";
 import { trpc } from "@/lib/trpc/client";
+import {
+  DEFAULT_ADVANCE_BOOKING_DAYS,
+  DEFAULT_BUFFER_MINUTES,
+  DEFAULT_CANCELLATION_NOTICE_HOURS,
+  gridToAvailabilityBlocks,
+  normalizeSessionDurations,
+  type AvailabilityGrid,
+} from "@/lib/teacher-schedule";
 
 const EXPERIENCE_OPTIONS = ["1-2 years", "3-5 years", "5-10 years", "10+ years"];
 const DURATION_OPTIONS = ["30 min", "45 min", "60 min", "90 min"];
@@ -124,9 +131,13 @@ export default function TeacherSetupPage() {
   // Step 4 state
   const [rates, setRates] = useState<Record<string, string>>({});
   const [freeIntro, setFreeIntro] = useState(false);
+  const [setupError, setSetupError] = useState<string | null>(null);
 
   const setupMutation = trpc.users.teacherSetupProfile.useMutation({
     onSuccess: () => router.push("/teacher-dashboard"),
+    onError: (err) => {
+      setSetupError(err.message || "Could not complete setup. Please try again.");
+    },
   });
 
   async function onSelectPhoto(file: File) {
@@ -174,11 +185,43 @@ export default function TeacherSetupPage() {
   }
 
   function handleComplete() {
+    setSetupError(null);
+    const activeDurations = durations.length > 0 ? durations : ["60 min"];
+    const parsedDurations = normalizeSessionDurations(
+      activeDurations.map((d) => Number.parseInt(d, 10))
+    );
+    const firstRateRaw = Number.parseInt(rates[activeDurations[0]] || "0", 10);
+    const hourlyRate = Number.isFinite(firstRateRaw) ? Math.max(0, firstRateRaw) : 0;
+    const bufferMinutes =
+      buffer === "15 min" ? 15 : buffer === "30 min" ? 30 : DEFAULT_BUFFER_MINUTES;
+    const advanceBookingDays =
+      bookingWindow === "Up to 1 week"
+        ? 7
+        : bookingWindow === "Up to 1 month"
+          ? 30
+          : DEFAULT_ADVANCE_BOOKING_DAYS;
+    const cancellationNoticeHours =
+      cancelPolicy === "48 hours notice"
+        ? 48
+        : cancelPolicy === "72 hours notice"
+          ? 72
+          : DEFAULT_CANCELLATION_NOTICE_HOURS;
+    const availabilityBlocks = gridToAvailabilityBlocks(
+      availability as AvailabilityGrid,
+      HOURS,
+      Math.min(...parsedDurations)
+    );
+
     setupMutation.mutate({
       name: fullName,
       topics: topics.map(t => t.name).join(", "),
-      hourlyRate: parseInt(rates[durations[0]] || "0", 10),
+      hourlyRate,
       bio,
+      availability: availabilityBlocks.length > 0 ? availabilityBlocks : undefined,
+      sessionDurations: parsedDurations,
+      bufferMinutes,
+      advanceBookingDays,
+      cancellationNoticeHours,
     });
   }
 
@@ -436,6 +479,12 @@ export default function TeacherSetupPage() {
                 <div className="flex justify-center mb-10">
                   <SketchButton variant="ghost" className="!text-[13px] !px-4 !py-2">Set up payout later</SketchButton>
                 </div>
+
+                {setupError && (
+                  <p className="text-[13px] text-red-600 text-center mb-4">
+                    {setupError}
+                  </p>
+                )}
 
                 <SketchButton variant="primary" className="w-full !py-3 !text-[15px]" onClick={handleComplete}
                   disabled={!fullName.trim() || setupMutation.isPending}>

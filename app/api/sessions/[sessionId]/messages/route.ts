@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { currentUser } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { findSessionByRouteParam } from "@/lib/session-lookup";
+import { findSessionByRouteParamWithInclude } from "@/lib/session-lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -10,10 +11,30 @@ export async function GET(
   { params }: { params: { sessionId: string } }
 ) {
   try {
-    const session = await findSessionByRouteParam(params.sessionId);
+    const user = await currentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const session = await findSessionByRouteParamWithInclude(params.sessionId, {
+      booking: {
+        include: {
+          teacher: true,
+          learner: true,
+        },
+      },
+    });
 
     if (!session) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
+    const isParticipant =
+      user.id === session.booking.teacher.userId ||
+      user.id === session.booking.learner.userId;
+
+    if (!isParticipant) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const messages = await db.message.findMany({

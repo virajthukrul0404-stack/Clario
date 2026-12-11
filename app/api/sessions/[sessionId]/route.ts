@@ -28,6 +28,11 @@ export async function GET(
   { params }: { params: { sessionId: string } }
 ) {
   try {
+    const user = await currentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const session = await findSessionByRouteParamWithInclude(
       params.sessionId,
       sessionInclude
@@ -35,6 +40,14 @@ export async function GET(
 
     if (!session) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
+    const isParticipant =
+      user.id === session.booking.teacher.userId ||
+      user.id === session.booking.learner.userId;
+
+    if (!isParticipant) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     return NextResponse.json(session);

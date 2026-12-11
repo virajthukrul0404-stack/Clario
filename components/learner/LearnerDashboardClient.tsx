@@ -42,9 +42,9 @@ export function LearnerDashboardClient(props: {
     () => [
       { value: String(props.totalSessions), label: "Total sessions" },
       { value: String(props.actionItems.length), label: "Open action items" },
-      { value: next ? "1" : "0", label: "Upcoming sessions" },
+      { value: String(props.upcoming.length), label: "Upcoming sessions" },
     ],
-    [props.totalSessions, props.actionItems.length, next]
+    [props.totalSessions, props.actionItems.length, props.upcoming.length]
   );
 
   const fadeUp = {

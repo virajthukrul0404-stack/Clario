@@ -126,8 +126,9 @@ export default function SessionRoom({
   const [aiLoading, setAiLoading] = useState(false);
 
   async function handleAiSend() {
-    if (!aiInput.trim()) return;
-    const userMsg = { role: "user" as const, content: aiInput };
+    const trimmedInput = aiInput.trim();
+    if (!trimmedInput || aiLoading) return;
+    const userMsg = { role: "user" as const, content: trimmedInput };
     const newHistory = [...aiMessages, userMsg];
     setAiMessages(newHistory);
     setAiInput("");
@@ -138,20 +139,25 @@ export default function SessionRoom({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: aiInput,
+          message: trimmedInput,
           history: aiMessages,
           sessionContext: `Tutoring session ${session.id}`
         }),
       });
-      const data = await res.json();
+      const data = (await res.json().catch(() => null)) as
+        | { reply?: string; error?: string }
+        | null;
+      const reply = res.ok
+        ? data?.reply || "Sorry, I could not respond right now."
+        : data?.error || "Sorry, something went wrong.";
       setAiMessages([
         ...newHistory,
-        { role: "assistant", content: data.reply }
+        { role: "assistant", content: reply }
       ]);
     } catch {
       setAiMessages([
         ...newHistory,
-        { role: "assistant", 
+        { role: "assistant",
           content: "Sorry, something went wrong." }
       ]);
     } finally {
@@ -322,10 +328,13 @@ export default function SessionRoom({
           const answer = await peer.createAnswer();
           await peer.setLocalDescription(answer);
           await emitRoomEvent("webrtc:answer", { answer });
-        } catch (e: any) {
+        } catch (e: unknown) {
           destroyPeerConnection();
           setConnectionStatus("reconnecting");
-          setRoomError("We hit a connection issue and are retrying. " + String(e));
+          setRoomError(
+            "We hit a connection issue and are retrying. " +
+              (e instanceof Error ? e.message : String(e))
+          );
         }
       })();
     }
@@ -620,7 +629,10 @@ export default function SessionRoom({
           }
 
           if (event === "whiteboard:draw") {
-            setWhiteboardStrokes((prev) => [...prev, ...(payload as WhiteboardStroke[])]);
+            const incoming = Array.isArray(payload)
+              ? payload
+              : (payload as { strokes?: WhiteboardStroke[] })?.strokes ?? [];
+            setWhiteboardStrokes((prev) => [...prev, ...incoming]);
             return;
           }
           if (event === "whiteboard:clear") {
@@ -693,10 +705,13 @@ export default function SessionRoom({
                 const offer = await peer.createOffer();
                 await peer.setLocalDescription(offer);
                 await emitRoomEvent("webrtc:offer", { offer });
-              } catch (e: any) {
+              } catch (e: unknown) {
                 destroyPeerConnection();
                 setConnectionStatus("reconnecting");
-                setRoomError("We hit a connection issue and are retrying. " + String(e));
+                setRoomError(
+                  "We hit a connection issue and are retrying. " +
+                    (e instanceof Error ? e.message : String(e))
+                );
               }
             })();
             return;
@@ -726,10 +741,13 @@ export default function SessionRoom({
                 const answer = await peer.createAnswer();
                 await peer.setLocalDescription(answer);
                 await emitRoomEvent("webrtc:answer", { answer });
-              } catch (e: any) {
+              } catch (e: unknown) {
                 destroyPeerConnection();
                 setConnectionStatus("reconnecting");
-                setRoomError("We hit a connection issue and are retrying. " + String(e));
+                setRoomError(
+                  "We hit a connection issue and are retrying. " +
+                    (e instanceof Error ? e.message : String(e))
+                );
               }
             })();
             return;
@@ -753,10 +771,13 @@ export default function SessionRoom({
                   )
                 );
                 await flushPendingIceCandidates(peer);
-              } catch (e: any) {
+              } catch (e: unknown) {
                 destroyPeerConnection();
                 setConnectionStatus("reconnecting");
-                setRoomError("We hit a connection issue and are retrying. " + String(e));
+                setRoomError(
+                  "We hit a connection issue and are retrying. " +
+                    (e instanceof Error ? e.message : String(e))
+                );
               }
             })();
             return;
@@ -883,25 +904,32 @@ export default function SessionRoom({
     emitLocalMediaState(isMicOnRef.current, nextCamState);
   };
 
+  const stopScreenShare = async () => {
+    if (screenTrackRef.current) {
+      screenTrackRef.current.onended = null;
+      screenTrackRef.current.stop();
+      screenTrackRef.current = null;
+    }
+    setIsScreenSharing(false);
+
+    const videoTrack = localStreamRef.current?.getVideoTracks()[0];
+    if (peerRef.current && videoTrack) {
+      const sender = peerRef.current.getSenders().find((s) => s.track?.kind === "video");
+      if (sender) {
+        await sender.replaceTrack(videoTrack);
+      }
+    }
+
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = localStreamRef.current;
+    }
+    await emitRoomEvent("screen:state", { userId: currentUserId, isSharing: false });
+  };
+
   const toggleScreenShare = async () => {
     try {
       if (isScreenSharing) {
-        screenTrackRef.current?.stop();
-        screenTrackRef.current = null;
-        setIsScreenSharing(false);
-
-        const videoTrack = localStreamRef.current?.getVideoTracks()[0];
-        if (peerRef.current && videoTrack) {
-          const sender = peerRef.current.getSenders().find((s) => s.track?.kind === "video");
-          if (sender) {
-            await sender.replaceTrack(videoTrack);
-          }
-        }
-        
-        if (localVideoRef.current) {
-          localVideoRef.current.srcObject = localStreamRef.current;
-        }
-        await emitRoomEvent("screen:state", { userId: currentUserId, isSharing: false });
+        await stopScreenShare();
         return;
       }
 
@@ -912,11 +940,15 @@ export default function SessionRoom({
 
       const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
       const screenTrack = displayStream.getVideoTracks()[0];
+      if (!screenTrack) return;
+
       screenTrackRef.current = screenTrack;
       setIsScreenSharing(true);
 
       screenTrack.onended = () => {
-        if (isMountedRef.current) toggleScreenShare();
+        if (isMountedRef.current) {
+          void stopScreenShare();
+        }
       };
 
       if (peerRef.current) {
@@ -1007,17 +1039,6 @@ export default function SessionRoom({
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-white relative">
-      {/* DEBUG OVERLAY */}
-      <div className="absolute top-0 right-[320px] bg-red-900 text-white p-2 z-[999] font-mono text-[10px] whitespace-pre-wrap opacity-80 pointer-events-auto">
-        host: {isHost ? "Y" : "N"}{"\n"}
-        cUserId: {currentUserId}{"\n"}
-        count: {roomPresence.participantCount}{"\n"}
-        presIds: {roomPresence.participantUserIds.join(",")}{"\n"}
-        conn: {connectionStatus}{"\n"}
-        rdy: {readySentRef.current ? "Y" : "N"}{"\n"}
-        stream: {localStreamRef.current ? "Y" : "N"}
-      </div>
-
       <div className="relative flex flex-1 items-center justify-center bg-gray-900">
         <video
           ref={remoteVideoRef}
@@ -1038,7 +1059,7 @@ export default function SessionRoom({
             }}
             onDraw={(strokes) => {
               setWhiteboardStrokes((p) => [...p, ...strokes]);
-              emitRoomEvent("whiteboard:draw", strokes).catch(() => {});
+              emitRoomEvent("whiteboard:draw", { strokes }).catch(() => {});
             }}
             onClear={() => {
               setWhiteboardStrokes([]);

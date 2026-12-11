@@ -1,7 +1,6 @@
 /* Discover page — curated teacher marketplace with search, filters, and specific sketchy tilts. */
 "use client";
 
-export const dynamic = 'force-dynamic';
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { SketchCard } from "@/components/ui/SketchCard";
@@ -20,6 +19,7 @@ function inr(n: number) {
 
 export default function DiscoverPage() {
   const [activeTopic, setActiveTopic] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
 
   const { data: teachers = [], isLoading } = trpc.teachers.getAll.useQuery();
@@ -27,9 +27,20 @@ export default function DiscoverPage() {
     new Set(teachers.flatMap((t) => t.topics.map((x: { name: string }) => x.name)))
   ).sort();
 
-  const filtered = activeTopic
-    ? teachers.filter((t) => t.topics.some((x: { name: string }) => x.name === activeTopic))
-    : teachers;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filtered = teachers.filter((t) => {
+    const matchesTopic = activeTopic
+      ? t.topics.some((x: { name: string }) => x.name === activeTopic)
+      : true;
+    if (!matchesTopic) return false;
+    if (!normalizedQuery) return true;
+    const fullName = `${t.user.firstName} ${t.user.lastName}`.toLowerCase();
+    const matchesTopicText = t.topics.some((x: { name: string }) =>
+      x.name.toLowerCase().includes(normalizedQuery)
+    );
+    const matchesBio = (t.bio ?? "").toLowerCase().includes(normalizedQuery);
+    return fullName.includes(normalizedQuery) || matchesTopicText || matchesBio;
+  });
 
   return (
     <div className="w-full max-w-7xl mx-auto px-6 lg:px-8 pb-24">
@@ -90,6 +101,8 @@ export default function DiscoverPage() {
 
           <input
             type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="What do you want to learn?"
             className="flex-1 bg-transparent text-ink text-[15px] font-medium placeholder:text-ink-muted/60 outline-none h-full"
             onFocus={() => setSearchFocused(true)}

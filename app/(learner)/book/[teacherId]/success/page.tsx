@@ -1,8 +1,7 @@
 /* Booking Success Page — a celebratory but calm "ritual complete" screen with a handwritten thank you. */
 "use client";
 
-export const dynamic = 'force-dynamic';
-import React from "react";
+import React, { Suspense } from "react";
 import { motion } from "framer-motion";
 import { useSearchParams } from "next/navigation";
 import { SketchButton } from "@/components/ui/SketchButton";
@@ -10,7 +9,7 @@ import { SketchCard } from "@/components/ui/SketchCard";
 import { ProfileAvatar } from "@/components/ui/ProfileAvatar";
 import { Doodle } from "@/components/ui/Doodle";
 
-export default function BookingSuccessPage() {
+function BookingSuccessContent() {
   const search = useSearchParams();
   const teacherName = search.get("teacher") || "Your teacher";
   const room = search.get("room");
@@ -84,5 +83,13 @@ export default function BookingSuccessPage() {
         See you in the session room.
       </motion.p>
     </div>
+  );
+}
+
+export default function BookingSuccessPage() {
+  return (
+    <Suspense fallback={<div className="min-h-[80vh]" />}>
+      <BookingSuccessContent />
+    </Suspense>
   );
 }

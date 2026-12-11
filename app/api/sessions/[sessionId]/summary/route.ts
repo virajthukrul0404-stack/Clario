@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
-import { db } from "@/lib/db";
 import { Anthropic } from "@anthropic-ai/sdk";
+import { findSessionByRouteParamWithInclude } from "@/lib/session-lookup";
 
 export const dynamic = "force-dynamic";
 
@@ -15,18 +15,15 @@ export async function POST(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const session = await db.session.findUnique({
-      where: { id: params.sessionId },
-      include: {
-        booking: {
-          include: {
-            teacher: { include: { user: true } },
-            learner: { include: { user: true } },
-          },
+    const session = await findSessionByRouteParamWithInclude(params.sessionId, {
+      booking: {
+        include: {
+          teacher: { include: { user: true } },
+          learner: { include: { user: true } },
         },
-        messages: {
-          orderBy: { createdAt: "asc" },
-        },
+      },
+      messages: {
+        orderBy: { createdAt: "asc" },
       },
     });
 
@@ -50,13 +47,21 @@ export async function POST(
       );
     }
 
-    const { messages } = await req.json();
+    const body = (await req.json().catch(() => null)) as {
+      messages?: Array<{ senderName?: string; content?: string }>;
+    } | null;
+    const rawMessages = Array.isArray(body?.messages)
+      ? body.messages
+      : session.messages;
 
     const teacherName = `${session.booking.teacher.user.firstName} ${session.booking.teacher.user.lastName}`.trim() || "Teacher";
     const learnerName = `${session.booking.learner.user.firstName} ${session.booking.learner.user.lastName}`.trim() || "Learner";
-    
+
     // Compile chat transcript
-    const chatTranscript = messages.map((m: { senderName: string, content: string }) => `${m.senderName}: ${m.content}`).join("\n");
+    const chatTranscript = rawMessages
+      .filter((m) => m && typeof m.content === "string" && m.content.trim())
+      .map((m) => `${m.senderName || "Participant"}: ${m.content}`)
+      .join("\n");
 
     const prompt = `Please summarize the following live session based on the chat transcript.\n\nTeacher: ${teacherName}\nLearner: ${learnerName}\n\nTranscript:\n${chatTranscript}\n\nProvide: A very brief executive summary of core topics discussed. Keep it tight and professional.`;
 

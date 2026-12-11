@@ -34,9 +34,16 @@ type LeaveRoomPayload = { roomId: string };
 type ChatPayload = { roomId: string; message: string; senderId: string; senderName: string; sessionId?: string };
 type ChatJoinPayload = { roomIdentifier: string; userId: string; senderName: string };
 type ChatSendPayload = { roomIdentifier: string; senderId: string; senderName: string; content: string };
-type WebRtcOfferPayload = { roomIdentifier: string; offer: RTCSessionDescriptionInit };
-type WebRtcAnswerPayload = { roomIdentifier: string; answer: RTCSessionDescriptionInit };
-type WebRtcIcePayload = { roomIdentifier: string; candidate: RTCIceCandidateInit };
+type RTCSessionDescriptionPayload = { type: string; sdp?: string };
+type RTCIceCandidatePayload = {
+  candidate?: string;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+  usernameFragment?: string | null;
+};
+type WebRtcOfferPayload = { roomIdentifier: string; offer: RTCSessionDescriptionPayload };
+type WebRtcAnswerPayload = { roomIdentifier: string; answer: RTCSessionDescriptionPayload };
+type WebRtcIcePayload = { roomIdentifier: string; candidate: RTCIceCandidatePayload };
 type WebRtcReadyPayload = { roomIdentifier: string };
 type MediaStatePayload = {
   roomIdentifier: string;
@@ -317,17 +324,19 @@ io.on("connection", (socket) => {
     try {
       socket.join(roomIdentifier);
       joinSessionRoom(roomIdentifier, socket.id, userId);
-      const messages = await db.message.findMany({
-        where: { session: { roomIdentifier } },
-        orderBy: { createdAt: "asc" },
-        take: 50,
-      });
+      const messages = db
+        ? await db.message.findMany({
+            where: { session: { roomIdentifier } },
+            orderBy: { createdAt: "asc" },
+            take: 50,
+          })
+        : [];
 
       socket.emit("chat:history", messages);
       socket.emit("media:sync", getRoomMediaState(roomIdentifier));
       emitRoomPresence(roomIdentifier);
     } catch (error) {
-      logger.error("chat.join.failed", {
+      logger?.error("chat.join.failed", {
         socketId: socket.id,
         roomIdentifier,
         error: String(error),
@@ -336,7 +345,7 @@ io.on("connection", (socket) => {
   });
 
   socket.on("chat:send", async ({ roomIdentifier, senderId, senderName, content }: ChatSendPayload) => {
-    if (!roomIdentifier || !senderId || !content?.trim()) return;
+    if (!roomIdentifier || !senderId || !content?.trim() || !db) return;
 
     try {
       const session = await db.session.findUnique({ where: { roomIdentifier } });
@@ -353,7 +362,7 @@ io.on("connection", (socket) => {
 
       io.to(roomIdentifier).emit("chat:message", message);
     } catch (error) {
-      logger.error("chat.send.failed", {
+      logger?.error("chat.send.failed", {
         socketId: socket.id,
         roomIdentifier,
         senderId,
@@ -432,6 +441,53 @@ io.on("connection", (socket) => {
     sessionRoomMembers.delete(roomIdentifier);
     roomMediaStates.delete(roomIdentifier);
   });
+
+  socket.on("whiteboard:draw", (payload: { roomIdentifier?: string; strokes?: unknown[] }) => {
+    if (!payload?.roomIdentifier) return;
+    socket.to(payload.roomIdentifier).emit("whiteboard:draw", {
+      strokes: Array.isArray(payload.strokes) ? payload.strokes : [],
+    });
+  });
+
+  socket.on("whiteboard:clear", (payload: { roomIdentifier?: string }) => {
+    if (!payload?.roomIdentifier) return;
+    socket.to(payload.roomIdentifier).emit("whiteboard:clear");
+  });
+
+  socket.on(
+    "whiteboard:state",
+    (payload: { roomIdentifier?: string; isActive: boolean; isLocked: boolean }) => {
+      if (!payload?.roomIdentifier) return;
+      socket.to(payload.roomIdentifier).emit("whiteboard:state", {
+        isActive: Boolean(payload.isActive),
+        isLocked: Boolean(payload.isLocked),
+      });
+    }
+  );
+
+  socket.on("notes:sync", (payload: { roomIdentifier?: string; content?: string }) => {
+    if (!payload?.roomIdentifier) return;
+    socket.to(payload.roomIdentifier).emit("notes:sync", {
+      content: typeof payload.content === "string" ? payload.content : "",
+    });
+  });
+
+  socket.on("resource:share", (payload: { roomIdentifier?: string; [key: string]: unknown }) => {
+    if (!payload?.roomIdentifier) return;
+    const { roomIdentifier, ...resource } = payload;
+    socket.to(roomIdentifier).emit("resource:share", resource);
+  });
+
+  socket.on(
+    "screen:state",
+    (payload: { roomIdentifier?: string; userId?: string; isSharing?: boolean }) => {
+      if (!payload?.roomIdentifier) return;
+      socket.to(payload.roomIdentifier).emit("screen:state", {
+        userId: payload.userId ?? "",
+        isSharing: Boolean(payload.isSharing),
+      });
+    }
+  );
 
   socket.on("whiteboard-draw", (payload) => {
     if (!payload?.roomId) return;

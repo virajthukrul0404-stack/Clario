@@ -1,7 +1,6 @@
 /* Learner Onboarding Setup — Three-step flow: Identity, Learning Goals, Preferences. */
 "use client";
 
-export const dynamic = 'force-dynamic';
 import React, { useState, useRef } from "react";
 import "@/lib/normalize-clerk-env";
 import { motion, AnimatePresence } from "framer-motion";
@@ -108,8 +107,13 @@ export default function LearnerSetupPage() {
   const [frequency, setFrequency] = useState("");
   const [timezone, setTimezone] = useState("Asia/Kolkata");
 
+  const [setupError, setSetupError] = useState<string | null>(null);
+
   const setupMutation = trpc.users.learnerSetupProfile.useMutation({
     onSuccess: () => router.push("/dashboard"),
+    onError: (err) => {
+      setSetupError(err.message || "Could not complete setup. Please try again.");
+    },
   });
 
   async function onSelectPhoto(file: File) {
@@ -300,7 +304,13 @@ export default function LearnerSetupPage() {
                   </div>
                 </div>
 
-                <SketchButton variant="primary" className="w-full mt-4 !py-3 !text-[15px]" onClick={handleComplete}
+                {setupError && (
+                  <p className="text-[13px] text-red-600 text-center mb-3">
+                    {setupError}
+                  </p>
+                )}
+
+                <SketchButton variant="primary" className="w-full mt-4 !py-3 !text-[15px]" onClick={() => { setSetupError(null); handleComplete(); }}
                   disabled={!fullName.trim() || setupMutation.isPending}>
                   {setupMutation.isPending ? "Setting up..." : "Start learning"}
                 </SketchButton>

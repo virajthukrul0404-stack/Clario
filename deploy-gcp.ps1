@@ -24,7 +24,8 @@ function Resolve-GcloudExecutable {
 
   $candidates = @(
     "C:\Program Files (x86)\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd",
-    "C:\Program Files\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd"
+    "C:\Program Files\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd",
+    (Join-Path $env:LOCALAPPDATA "Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd")
   )
 
   foreach ($candidate in $candidates) {
@@ -62,7 +63,7 @@ function Invoke-Gcloud {
   $gcloud = Resolve-GcloudExecutable
   & $gcloud @Arguments
   if ($LASTEXITCODE -ne 0) {
-    # throw "gcloud command failed: gcloud $($Arguments -join ' ')"
+    throw "gcloud command failed: gcloud $($Arguments -join ' ')"
   }
 }
 
